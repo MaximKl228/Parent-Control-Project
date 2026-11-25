@@ -24,7 +24,6 @@ namespace ThrdMng {
 		_FIRED = 1u << 0
 	};
 
-
 	class Event
 	{
 	private:
@@ -34,6 +33,8 @@ namespace ThrdMng {
 
 		uint32_t _calledEvents = 0;
 		uint32_t _manualEvents = 0;
+
+
 
 	public:
 		explicit Event(const std::string& name, bool o_nt_ALL);
@@ -66,9 +67,8 @@ namespace ThrdMng {
 		void Run(std::stop_token ST);
 
 	public:
-		//two constucrts cuz we have a piar so in one raw data not in pair and in other alrady alloceted data
-		ThreadMng(std::string&& _SRCNAME, std::jthread _SRCTHREAD, std::shared_ptr<Event> _SRCEVENT);
-		ThreadMng(std::string&& _SRCNAME, ThrdEntry&& _PAIR);
+		
+		ThreadMng();
 
 		//destructor
 		~ThreadMng() = default;

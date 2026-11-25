@@ -1,7 +1,6 @@
 #include "ThrdMng.h"
 
 namespace ThrdMng {
-
 	// ============================ Event ============================
 
 	Event::Event(const std::string& name, bool o_nt_ALL) : _name(name) {}
@@ -34,17 +33,7 @@ namespace ThrdMng {
 
 	// ========================== ThreadMng ==========================
 
-	ThreadMng::ThreadMng(std::string&& _SRCNAME, std::jthread _SRCTHREAD, std::shared_ptr<Event> _SRCEVENT)
-	{
-		std::lock_guard g(_lock);
-		_thrds.emplace(std::move(_SRCNAME), std::make_pair(std::move(_SRCTHREAD), std::move(_SRCEVENT)));
-	}
-
-	ThreadMng::ThreadMng(std::string&& _SRCNAME, ThrdEntry&& _PAIR)
-	{
-		std::lock_guard g(_lock);
-		_thrds.emplace(std::move(_SRCNAME), std::move(_PAIR));
-	}
+	ThreadMng::ThreadMng() { this->start(); }
 
 	void ThreadMng::Post(std::move_only_function<void()> cmd)
 	{
