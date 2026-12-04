@@ -4,7 +4,7 @@
 // doesn't hang: we stop the helper with its stop_token after a short time.
 
 #include "TestFramework.h"
-#include "ThrdMng.h"
+#include "TestHelpers.h"
 
 using namespace std::chrono_literals;
 using ThrdMng::Event;
@@ -26,7 +26,7 @@ namespace {
 
 		std::jthread waiter([&](std::stop_token st)
 			{
-				value = ev.Wait(mask, st);
+				value = test::WaitBits(ev, mask, st);
 				returned = true;
 			});
 
@@ -62,7 +62,7 @@ TEST(Event, SignalFromAnotherThread_WakesSleepingWait)
 
 	std::jthread waiter([&](std::stop_token st)
 		{
-			value = ev.Wait(BIT0, st);
+			value = test::WaitBits(ev, BIT0, st);
 			returned = true;
 		});
 
@@ -89,7 +89,7 @@ TEST(Event, StopRequest_WakesWaitAndReturnsZero)
 
 	std::jthread waiter([&](std::stop_token st)
 		{
-			value = ev.Wait(BIT0, st);
+			value = test::WaitBits(ev, BIT0, st);
 			returned = true;
 		});
 
@@ -213,7 +213,7 @@ TEST(Event, ManyThreadsSignaling_WaiterSeesEveryBit)
 		{
 			while (!st.stop_requested())
 			{
-				uint32_t got = ev.Wait(all, st);
+				uint32_t got = test::WaitBits(ev, all, st);
 				if (got == 0) break;   // stopped
 				seen |= got;
 				++wakes;
@@ -228,5 +228,8 @@ TEST(Event, ManyThreadsSignaling_WaiterSeesEveryBit)
 
 	CHECK(test::WaitUntil([&] { return seen.load() == all; }));
 	CHECK_EQ(seen.load(), all);
+	// Every wake has to use up at least one signal. More wakes than signals means
+	// Wait returned without anything new being fired (it's not sleeping when it should).
+	CHECK(wakes.load() <= 4000);
 	test::Note("4000 signals -> waiter woke " + std::to_string(wakes.load()) + " times (signals merge)");
 }

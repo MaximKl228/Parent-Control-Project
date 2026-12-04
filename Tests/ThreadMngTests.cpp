@@ -5,7 +5,7 @@
 // (and all its threads) is gone before those variables are.
 
 #include "TestFramework.h"
-#include "ThrdMng.h"
+#include "TestHelpers.h"
 
 #include <future>
 
@@ -251,7 +251,7 @@ TEST(ThreadMng, ThrowEvent_WakesThreadWaitingOnItsEvent)
 	ThreadMng m;
 	auto ev = std::make_shared<Event>("cam", false);
 
-	m.SubmitEvent("cam", ev, [ev, &got](std::stop_token st) { got = ev->Wait(ThrdMng::_FIRED, st); });
+	m.SubmitEvent("cam", ev, [ev, &got](std::stop_token st) { got = test::WaitBits(*ev, ThrdMng::_FIRED, st); });
 	m.ThrowEvent("cam", ThrdMng::_FIRED);
 
 	CHECK(test::WaitUntil([&] { return got.load() != 0; }));
@@ -310,7 +310,7 @@ TEST(ThreadMng, ManyThreadsThrowingTheSameEvent)
 
 	m.SubmitEvent("listener", ev, [ev, &wakes](std::stop_token st)
 		{
-			while (ev->Wait(ThrdMng::_FIRED, st) != 0)
+			while (test::WaitBits(*ev, ThrdMng::_FIRED, st) != 0)
 				++wakes;
 		});
 

@@ -1,33 +1,124 @@
 #include "ThrdMng.h"
 
 namespace ThrdMng {
+
+
 	// ============================ Event ============================
 
-	Event::Event(const std::string& name, bool o_nt_ALL) : _name(name) {}
+	//TODO: add the defenitinos for the new struct
+	ThrdMng::_cmdAndTimesCalled::_cmdAndTimesCalled(bool isManual, std::move_only_function<void()> cmd)
+		: _cmd(std::move(cmd)), _isManul(isManual)
+	{
 
-	void Event::_SetManual(uint32_t bits) { std::lock_guard g(_mtx); _manualEvents |= bits; }
+	}
+
+	void _calledEvents::callEvnt(uint32_t calledBit, bool isManual)
+	{
+		auto it = this->_calls.find(calledBit);
+		if (it == this->_calls.end())
+		{
+			if (isManual)
+			{
+				
+				auto it2 = this->_Fncs.find(calledBit);
+				_cmdAndTimesCalled _temp(isManual, std::move(it2->second));
+				_temp._Mtimes++;
+				this->_calls.emplace(std::move(calledBit), std::move(_temp));
+				this->_calledManual++;
+
+				
+			}
+			else
+			{
+				auto it2 = this->_Fncs.find(calledBit);
+				_cmdAndTimesCalled _temp(isManual, std::move(it2->second));
+				_temp._Atimes++;
+				this->_calls.emplace(std::move(calledBit), std::move(_temp));
+				this->_calledAuto++;
+			}
+		}
+		else
+		{
+			if (!isManual)
+			{
+				it->second._Atimes++;
+				this->_calledAuto++;
+			}
+			else
+			{
+				//TODO: i'll mayybeee do that in the future cuz i don't think i need that rn now
+				it->second._Mtimes++;
+				this->_calledManual++;
+			}
+		}
+	}
+	void _calledEvents::endEvnt(uint32_t calledBit, bool isManual)
+	{
+		auto it = this->_calls.find(calledBit);
+		if (it != this->_calls.end())
+		{
+			if (!isManual)
+			{
+
+				it->second._Atimes--;
+				this->_calledAuto--;
+				if (it->second._Atimes == 0 && it->second._Mtimes == 0)
+				{
+					auto fncHld = this->_Fncs.find(calledBit);
+
+					fncHld->second = std::move(it->second._cmd);
+
+					this->_calls.erase(calledBit);
+				}
+			}
+			else
+			{
+				it->second._Mtimes--;
+				this->_calledManual--;
+				if (it->second._Mtimes == 0 && it->second._Atimes == 0)
+				{
+					auto fncHld = this->_Fncs.find(calledBit);
+
+					fncHld->second = std::move(it->second._cmd);
+
+					this->_calls.erase(calledBit);
+				}
+			}
+		}
+		else
+		{
+			//TODO: Logging, the evnet wasn't there
+		}
+	}
+
+
+	void Event::_SetManual(uint32_t bits) 
+	{
+		std::lock_guard g(_mtx); 
+		_called->callEvnt(bits, true);
+	}
 
 	void Event::_Signal(uint32_t bits)
 	{
-		{ std::lock_guard g(_mtx); _calledEvents |= bits; }
+		{  _called->callEvnt(bits, false); }
 		_CV.notify_one();
 		//TODO:Loggign
 	}
 
 	void Event::_manualReset(uint32_t bits)
 	{
-		_manualEvents &= ~bits;
+		std::lock_guard g(_mtx);
+		_called->endEvnt(bits, true);
 	}
 
 	uint32_t Event::Wait(uint32_t mask, std::stop_token _ST)
 	{
 		std::unique_lock l(_mtx);
-		if (!_CV.wait(l, _ST, [&] {return (_calledEvents | _manualEvents) != 0;}))
-			return 0;
-		uint32_t firedNonManual = _calledEvents & mask;
-		_calledEvents &= ~(firedNonManual & ~_manualEvents);
-		uint32_t firedManual = _manualEvents;
-		return firedManual | firedNonManual;
+		if (!_CV.wait(l, _ST, [&] {return ( (_called->_calledAuto | _called->_calledManual) & mask) != 0;}) || _ST.stop_requested()) // TODO: fix this fcking predicate
+			return 0u;
+		// TODO: Replace this shit and fix the fcking function
+		
+		return;
 	}
 
 
@@ -127,7 +218,7 @@ namespace ThrdMng {
 
 	void ThreadMng::_ResetManual(std::string name, uint32_t bitToReset) // unused!!!
 	{
-		Post([this, name = name, bitToReset = bitToReset]() 
+		Post([this, name = std::move(name), bitToReset = std::move(bitToReset)]() 
 			{
 			auto it = _thrds.find(name);
 			if (it == _thrds.end())
@@ -138,5 +229,19 @@ namespace ThrdMng {
 			it->second.second->_manualReset(bitToReset);
 			});
 	}
-	
+	void ThreadMng::_SetManual(std::string name, uint32_t bitToSet)
+	{
+		Post
+		([this, name = std::move(name), bitToSet = std::move(bitToSet)]()
+			{
+				auto it = _thrds.find(name);
+				if (it == _thrds.end())
+					//TODO: Logger
+					return;
+				if (it->second.second == nullptr)
+					return;
+				it->second.second->_SetManual(bitToSet);
+			}
+		);
+	}
 }

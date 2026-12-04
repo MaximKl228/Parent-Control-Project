@@ -15,6 +15,7 @@
 #include <vector>
 #include <unordered_map>
 #include <atomic>
+#include <concepts>
 
 namespace ThrdMng {
 
@@ -24,20 +25,59 @@ namespace ThrdMng {
 		_FIRED = 1u << 0
 	};
 
+	struct _cmdAndTimesCalled
+	{
+		bool _isManul;
+		uint32_t _Mtimes = 0;
+		uint32_t _Atimes = 0;
+		std::move_only_function<void()> _cmd;
+
+		_cmdAndTimesCalled(bool isManual, std::move_only_function<void()> _cmd);
+	};
+
+	struct _calledEvents
+	{
+		uint32_t _calledAuto = 0;
+		uint32_t _calledManual = 0;
+
+		uint32_t _mask;
+
+		std::unordered_map<uint32_t, _cmdAndTimesCalled> _calls;
+
+		std::unordered_map<uint32_t, std::move_only_function<void()>> _Fncs;
+
+		template<typename... Args>
+		requires(std::convertible_to<Args, std::pair<ThrdMng::BitMask, std::move_only_function<void()>>> && ...)
+		_calledEvents(uint32_t mask, Args... args)
+			: _mask(mask)
+		{
+			(_Fncs.emplace(args.first, std::move(args.second)), ...);
+		}
+		
+		void callEvnt(uint32_t calledBit, bool isManual);
+		void endEvnt(uint32_t calledBit, bool isManual);
+
+	};
+
 	class Event
 	{
 	private:
 		std::string _name;
 		std::mutex _mtx;
 		std::condition_variable_any _CV;
+		
 
-		uint32_t _calledEvents = 0;
-		uint32_t _manualEvents = 0;
-
-
+		std::unique_ptr<_calledEvents> _called;
 
 	public:
-		explicit Event(const std::string& name, bool o_nt_ALL);
+		template<typename... Args>
+		requires(std::convertible_to<Args, std::pair<ThrdMng::BitMask, std::move_only_function<void()>>> && ...)
+		explicit Event(const std::string& name, uint32_t mask, Args... args)
+			: _name(name)
+		{
+			(_called = std::make_unique<_calledEvents>(mask,std::move( args...)));
+
+		}
 
 		void _SetManual(uint32_t bits);
 		void _Signal(uint32_t bits);
@@ -117,6 +157,7 @@ namespace ThrdMng {
 		void GetEvent(std::string _NAME, std::atomic<bool>& flag, std::shared_ptr<Event>& rtrn);
 
 		void _ResetManual(std::string name, uint32_t bitToReset);
+		void _SetManual(std::string name, uint32_t bitToSet);
 
 	};
 }
